@@ -506,7 +506,6 @@ namespace nvrhi::uaa
 
         void testNames(TestContext& ctx)
         {
-            UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::D3D11), "D3D11") == 0, "GraphicsAPIToString D3D11");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::D3D12), "D3D12") == 0, "GraphicsAPIToString D3D12");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::VULKAN), "Vulkan") == 0, "GraphicsAPIToString Vulkan");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::METAL), "Metal") == 0, "GraphicsAPIToString Metal");

@@ -1154,7 +1154,7 @@ namespace nvrhi::uaa
                 {
                     ctx.note("Skipped queryTopLevelAccelStructPrebuildInfo on Vulkan when RayTracingAccelStruct is false because backend triggers utils::NotSupported() Debug assert");
                 }
-                else if (fix.api() != nvrhi::GraphicsAPI::D3D11)
+                else
                 {
                     nvrhi::rt::AccelStructPrebuildInfo sentinel{ 0x9999ull, 0x8888ull, 0x7777ull };
                     nvrhi::rt::AccelStructDesc asDesc;

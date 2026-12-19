@@ -45,10 +45,10 @@ namespace nvrhi::uaa
 
         void requireBindlessSupport(TestContext& ctx, const TestFixture& fix)
         {
-            if (fix.api() == GraphicsAPI::D3D11)
-            {
-                ctx.skip("Descriptor tables and bindless layouts are not supported on D3D11");
-            }
+            // Every backend that remains supports descriptor tables and bindless
+            // layouts: D3D11, the one that did not, was removed upstream.
+            (void)ctx;
+            (void)fix;
         }
 
         uint32_t packRgba8(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
