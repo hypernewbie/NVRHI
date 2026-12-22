@@ -213,11 +213,6 @@ namespace nvrhi::uaa
             }
             TestFixture& fix = *ctx.fixture;
 
-            if (fix.api() == nvrhi::GraphicsAPI::D3D11)
-            {
-                ctx.skip("D3D11 does not support tiled textures or getTextureTiling");
-            }
-
             std::string sparseSkipReason;
             if (!checkVulkanSparseSupport(fix, sparseSkipReason))
             {
@@ -293,11 +288,6 @@ namespace nvrhi::uaa
                 ctx.skip("GPU fixture required");
             }
             TestFixture& fix = *ctx.fixture;
-
-            if (fix.api() == nvrhi::GraphicsAPI::D3D11)
-            {
-                ctx.skip("D3D11 does not support tiled textures or sparse tile mapping");
-            }
 
             std::string sparseSkipReason;
             if (!checkVulkanSparseSupport(fix, sparseSkipReason))

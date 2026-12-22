@@ -423,12 +423,11 @@ namespace nvrhi::uaa
             UAA_CHECK_NEAR(samp->getDesc().mipBias, mipBias, 1e-6, "Sampler mipBias mismatch");
             UAA_CHECK_NEAR(samp->getDesc().maxAnisotropy, 4.f, 1e-6, "Sampler maxAnisotropy mismatch");
 
-            nvrhi::ShaderHandle vs = ctx.fixture->createShader("vs_vertex_input", nvrhi::ShaderType::Vertex);
             const nvrhi::VertexAttributeDesc attrs[] = {
                 nvrhi::VertexAttributeDesc().setName("POSITION").setFormat(nvrhi::Format::RGB32_FLOAT).setBufferIndex(0).setOffset(0).setElementStride(28),
                 nvrhi::VertexAttributeDesc().setName("COLOR").setFormat(nvrhi::Format::RGBA32_FLOAT).setBufferIndex(0).setOffset(12).setElementStride(28),
             };
-            nvrhi::InputLayoutHandle il = dev->createInputLayout(attrs, 2, vs);
+            nvrhi::InputLayoutHandle il = dev->createInputLayout(attrs, 2);
             UAA_CHECK(il != nullptr, "createInputLayout returned null");
             UAA_CHECK_EQ(il->getNumAttributes(), 2u, "InputLayout attribute count mismatch");
             const nvrhi::VertexAttributeDesc* attr0 = il->getAttributeDesc(0);
@@ -458,20 +457,17 @@ namespace nvrhi::uaa
             UAA_CHECK_EQ(layout->getDesc()->visibility, nvrhi::ShaderType::Compute, "BindingLayout visibility mismatch");
             UAA_CHECK_EQ(layout->getDesc()->bindings.size(), size_t(2), "BindingLayout item count mismatch");
 
-            if (dev->getGraphicsAPI() != nvrhi::GraphicsAPI::D3D11)
-            {
-                const nvrhi::BindlessLayoutDesc bindlessDesc = nvrhi::BindlessLayoutDesc()
-                    .setVisibility(nvrhi::ShaderType::Compute)
-                    .setFirstSlot(0)
-                    .setMaxCapacity(64)
-                    .setUpdateAfterBind(false)
-                    .addRegisterSpace(nvrhi::BindingLayoutItem::Texture_SRV(0));
-                nvrhi::BindingLayoutHandle bindless = dev->createBindlessLayout(bindlessDesc);
-                UAA_CHECK(bindless != nullptr, "createBindlessLayout returned null");
-                UAA_CHECK(bindless->getDesc() == nullptr, "Bindless layout getDesc() must be null");
-                UAA_CHECK(bindless->getBindlessDesc() != nullptr, "Bindless layout getBindlessDesc() must be non-null");
-                UAA_CHECK_EQ(bindless->getBindlessDesc()->maxCapacity, 64u, "Bindless maxCapacity mismatch");
-            }
+            const nvrhi::BindlessLayoutDesc bindlessDesc = nvrhi::BindlessLayoutDesc()
+                .setVisibility(nvrhi::ShaderType::Compute)
+                .setFirstSlot(0)
+                .setMaxCapacity(64)
+                .setUpdateAfterBind(false)
+                .addRegisterSpace(nvrhi::BindingLayoutItem::Texture_SRV(0));
+            nvrhi::BindingLayoutHandle bindless = dev->createBindlessLayout(bindlessDesc);
+            UAA_CHECK(bindless != nullptr, "createBindlessLayout returned null");
+            UAA_CHECK(bindless->getDesc() == nullptr, "Bindless layout getDesc() must be null");
+            UAA_CHECK(bindless->getBindlessDesc() != nullptr, "Bindless layout getBindlessDesc() must be non-null");
+            UAA_CHECK_EQ(bindless->getBindlessDesc()->maxCapacity, 64u, "Bindless maxCapacity mismatch");
 
             const nvrhi::BindingSetDesc setDesc = nvrhi::BindingSetDesc()
                 .addItem(nvrhi::BindingSetItem::StructuredBuffer_UAV(0, buf))

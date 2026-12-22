@@ -550,7 +550,7 @@ namespace nvrhi::uaa
         TestFixture& fix = requireFixture(ctx);
         IDevice* dev = fix.device();
 
-        if (fix.api() == GraphicsAPI::METAL || fix.api() == GraphicsAPI::D3D11)
+        if (fix.api() == GraphicsAPI::METAL)
         {
             const std::vector<uint8_t> bytes = fix.loadShaderBinary("cs_buffer_copy_add");
             {
@@ -558,7 +558,7 @@ namespace nvrhi::uaa
                 ShaderLibraryHandle lib = dev->createShaderLibrary(bytes.data(), bytes.size());
                 UAA_CHECK(lib == nullptr, "Unsupported createShaderLibrary must return nullptr cleanly");
             }
-            ctx.skip("createShaderLibrary is not supported on Metal or D3D11");
+            ctx.skip("createShaderLibrary is not supported on Metal");
         }
 
         if (fix.api() == GraphicsAPI::VULKAN)

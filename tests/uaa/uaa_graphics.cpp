@@ -329,7 +329,7 @@ namespace nvrhi::uaa
                     .setElementStride(sizeof(InstanceData))
                     .setIsInstanced(true),
             };
-            b.inputLayout = dev->createInputLayout(attrs, 4u, b.vs);
+            b.inputLayout = dev->createInputLayout(attrs, 4u);
             UAA_CHECK(b.inputLayout != nullptr, "Failed to create input layout");
 
             // Metal compares layout visibility against the shader stage, so set 0 uses Vertex and set 1 uses Pixel.
@@ -1156,17 +1156,6 @@ namespace nvrhi::uaa
             fix.readbackTexture2D(rt0, 0, 0, pix0);
             fix.readbackTexture2D(rt1, 0, 0, pix1);
             fix.readbackTexture2D(rt2, 0, 0, pix2);
-
-            if (fix.api() == nvrhi::GraphicsAPI::D3D11)
-            {
-                // D3D11 uses maxDrawCount and ignores the GPU count buffer.
-                for (const auto* pixels : {&pix0, &pix1, &pix2})
-                {
-                    checkPixel(ctx, *pixels, 64, 16, 32, 255, 0, 0, 255, 2, "GFX.IndirectCount fallback left");
-                    checkPixel(ctx, *pixels, 64, 48, 32, 0, 255, 0, 255, 2, "GFX.IndirectCount fallback right");
-                }
-                return;
-            }
 
             checkPixel(ctx, pix0, 64, 16, 32, 10, 20, 30, 255, 2, "GFX.IndirectCount count=0 left");
             checkPixel(ctx, pix0, 64, 48, 32, 10, 20, 30, 255, 2, "GFX.IndirectCount count=0 right");

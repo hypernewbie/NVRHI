@@ -58,7 +58,7 @@ Known gaps include D3D11/D3D12 native extension methods that have no dedicated c
 | `createShaderSpecialization(IShader*, const ShaderSpecialization*, uint32_t)` | `SHD.Specialisation` | GATED_OPTIONAL | Gated by `Feature::ShaderSpecializations` |
 | `createShaderLibrary(const void*, size_t)` | `SHD.Library`, `RT.Pipeline` | GATED_OPTIONAL | Tested on backends supporting shader libraries |
 | `createSampler(const SamplerDesc&)` | `SMP.Filters`, `SMP.Options` | MAPPED | Linear/point, address modes, border colour, comparison, reduction |
-| `createInputLayout(const VertexAttributeDesc*, uint32_t, IShader*)` | `GFX.VertexInput`, `DEV.ResourceDescriptions` | MAPPED | Multiple vertex attributes, strides, offsets, instancing |
+| `createInputLayout(const VertexAttributeDesc*, uint32_t)` | `GFX.VertexInput`, `DEV.ResourceDescriptions` | MAPPED | Multiple vertex attributes, strides, offsets, instancing |
 | `createEventQuery()` | `QRY.Event`, `QRY.EventQueues`, `QRY.Invalid` | MAPPED | Event query lifecycle and cross-queue signalling |
 | `setEventQuery(IEventQuery*, CommandQueue)` | `QRY.Event`, `QRY.EventQueues` | MAPPED | Tested on Graphics/Compute/Copy queues |
 | `pollEventQuery(IEventQuery*)` | `QRY.Event`, `QRY.Invalid` | MAPPED | Verified false-to-true completion transition |
@@ -354,10 +354,7 @@ Known gaps include D3D11/D3D12 native extension methods that have no dedicated c
 
 ### `include/nvrhi/d3d11.h`
 
-| Function | Test ID(s) | Status | Notes |
-|---|---| --- | --- |
-| `nvrhi::d3d11::createDevice(const DeviceDesc&)` | `DEV.CreateDestroy` | MAPPED |  |
-| `nvrhi::d3d11::convertFormat(nvrhi::Format)` | — | GAP_UNIMPLEMENTED | No dedicated standalone UAA test is registered for this backend extension. |
+Removed upstream together with the D3D11 backend. The former rows are kept as history only: `nvrhi::d3d11::createDevice` (`DEV.CreateDestroy`) and `nvrhi::d3d11::convertFormat` (`GAP_UNIMPLEMENTED`) have no remaining target to test.
 
 ### `include/nvrhi/d3d12.h`
 
@@ -395,4 +392,4 @@ Known gaps include D3D11/D3D12 native extension methods that have no dedicated c
 | `VulkanBindingOffsets` (`shaderResource`, `sampler`, `constantBuffer`, `unorderedAccess`) | `CPU.DescriptorDefaults`, `BND.Layout`, `BND.StageIsolation` | MAPPED | Explicit zero-offset and custom-offset Vulkan layouts |
 | `BindingLayoutDesc::registerSpace` / `registerSpaceIsDescriptorSet` | `BND.Layout`, `BND.StageIsolation`, `TBL.CreateWrite` | MAPPED | Multi-set Vulkan descriptor sets and DX12 spaces |
 | `BindingSetDesc::trackLiveness` | `BND.BindingLifetime`, `SUB.LifetimeTracker` | MAPPED | Automatic vs manual liveness tracking |
-| `CommandListParameters` (`enableImmediateExecution`, `uploadChunkSize`, `scratchChunkSize`, `scratchMaxMemory`, `queueType`, `lifetimeTracker`) | `SUB.ListLifecycle`, `SUB.QueueDependencies`, `SUB.LifetimeTracker`, `STR.Threads` | MAPPED | Core lifecycle and queue fields are exercised; every tuning field still needs field-specific verification. |
+| `CommandListParameters` (`uploadChunkSize`, `scratchChunkSize`, `scratchMaxMemory`, `queueType`, `lifetimeTracker`) | `SUB.ListLifecycle`, `SUB.QueueDependencies`, `SUB.LifetimeTracker`, `STR.Threads` | MAPPED | Core lifecycle and queue fields are exercised; every tuning field still needs field-specific verification. |

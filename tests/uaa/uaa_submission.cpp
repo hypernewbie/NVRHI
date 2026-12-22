@@ -165,13 +165,11 @@ namespace nvrhi::uaa
             UAA_CHECK(set != nullptr, "createBindingSet returned null");
 
             CommandListParameters params;
-            params.setQueueType(CommandQueue::Graphics)
-                .setEnableImmediateExecution(true);
+            params.setQueueType(CommandQueue::Graphics);
             CommandListHandle cmd = dev->createCommandList(params);
             UAA_CHECK(cmd != nullptr, "createCommandList returned null");
             UAA_CHECK_EQ(cmd->getDevice(), dev, "getDevice mismatch");
             UAA_CHECK_EQ(cmd->getDesc().queueType, CommandQueue::Graphics, "getDesc().queueType mismatch");
-            UAA_CHECK_EQ(cmd->getDesc().enableImmediateExecution, true, "getDesc().enableImmediateExecution mismatch");
 
             // Empty open -> close -> submit must complete safely without hanging.
             cmd->open();
@@ -322,17 +320,9 @@ namespace nvrhi::uaa
                 serials[i] = dev->executeCommandList(cmd);
             }
 
-            if (fix.api() != GraphicsAPI::D3D11)
-            {
-                UAA_CHECK(serials[0] > 0u, "first submission serial must be > 0");
-                UAA_CHECK(serials[1] > serials[0], "second submission serial must be strictly greater than first");
-                UAA_CHECK(serials[2] > serials[1], "third submission serial must be strictly greater than second");
-            }
-            else
-            {
-                UAA_CHECK(serials[1] >= serials[0] && serials[2] >= serials[1],
-                    "submission serials must be monotonic non-decreasing");
-            }
+            UAA_CHECK(serials[0] > 0u, "first submission serial must be > 0");
+            UAA_CHECK(serials[1] > serials[0], "second submission serial must be strictly greater than first");
+            UAA_CHECK(serials[2] > serials[1], "third submission serial must be strictly greater than second");
 
             UAA_CHECK(dev->waitForIdle(), "waitForIdle failed in SUB.Serials");
 
@@ -863,7 +853,6 @@ namespace nvrhi::uaa
             for (size_t t = 0; t < kThreads; ++t)
             {
                 cmds[t] = dev->createCommandList(CommandListParameters()
-                    .setEnableImmediateExecution(false)
                     .setQueueType(CommandQueue::Graphics));
                 UAA_CHECK(cmds[t] != nullptr, "createCommandList deferred returned null");
 

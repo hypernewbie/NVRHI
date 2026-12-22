@@ -157,10 +157,6 @@ namespace nvrhi::uaa
             {
                 UAA_CHECK_EQ(actual, ResourceStates::Unknown, label);
             }
-            else if (api == GraphicsAPI::D3D11)
-            {
-                UAA_CHECK_EQ(actual, ResourceStates::Common, label);
-            }
         }
 
         std::vector<uint8_t> makeSolidRgba8(uint32_t width, uint32_t height, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
@@ -1135,23 +1131,20 @@ namespace nvrhi::uaa
             }
 
             // Conflicting use and conflicting permanent-state re-pinning under ExpectErrorsGuard.
-            if (api != GraphicsAPI::D3D11)
+            ExpectErrorsGuard guard(fix);
+            CommandListHandle cmd3 = dev->createCommandList();
+            UAA_CHECK(cmd3 != nullptr, "createCommandList perm cmd3 returned null");
+            cmd3->open();
+            if (tracksExplicitStates(api))
             {
-                ExpectErrorsGuard guard(fix);
-                CommandListHandle cmd3 = dev->createCommandList();
-                UAA_CHECK(cmd3 != nullptr, "createCommandList perm cmd3 returned null");
-                cmd3->open();
-                if (tracksExplicitStates(api))
-                {
-                    cmd3->setBufferState(inBuf, ResourceStates::CopyDest);
-                    cmd3->setTextureState(tex, AllSubresources, ResourceStates::CopyDest);
-                }
-                cmd3->setPermanentBufferState(inBuf, ResourceStates::CopyDest);
-                cmd3->setPermanentTextureState(tex, ResourceStates::CopyDest);
-                cmd3->close();
-                fix.submitAndWait(cmd3);
-                UAA_CHECK(guard.errorCount() > 0, "Expected diagnostic error when changing or violating permanent state");
+                cmd3->setBufferState(inBuf, ResourceStates::CopyDest);
+                cmd3->setTextureState(tex, AllSubresources, ResourceStates::CopyDest);
             }
+            cmd3->setPermanentBufferState(inBuf, ResourceStates::CopyDest);
+            cmd3->setPermanentTextureState(tex, ResourceStates::CopyDest);
+            cmd3->close();
+            fix.submitAndWait(cmd3);
+            UAA_CHECK(guard.errorCount() > 0, "Expected diagnostic error when changing or violating permanent state");
         }
 
         // Tests empty, repeated, and cross-list commitBarriers behaviour.

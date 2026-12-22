@@ -1174,7 +1174,7 @@ namespace nvrhi::uaa
             const bool portabilitySubset = std::find(
                 fix.deviceInfo().enabledExtensions.begin(), fix.deviceInfo().enabledExtensions.end(),
                 "VK_KHR_portability_subset") != fix.deviceInfo().enabledExtensions.end();
-            const bool supportsSwizzle = fix.api() != nvrhi::GraphicsAPI::D3D11 &&
+            const bool supportsSwizzle =
                 !(fix.api() == nvrhi::GraphicsAPI::VULKAN && portabilitySubset);
             if (supportsSwizzle)
             {

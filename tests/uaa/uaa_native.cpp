@@ -81,8 +81,10 @@ namespace nvrhi::uaa
                 return nvrhi::ObjectTypes::VK_Image;
             case nvrhi::GraphicsAPI::D3D12:
                 return nvrhi::ObjectTypes::D3D12_Resource;
+#if (defined(UAA_WITH_D3D11) && UAA_WITH_D3D11) || (defined(UAA_WITH_DX11) && UAA_WITH_DX11)
             case nvrhi::GraphicsAPI::D3D11:
                 return nvrhi::ObjectTypes::D3D11_Resource;
+#endif
 #if defined(UAA_WITH_METAL) && UAA_WITH_METAL
             case nvrhi::GraphicsAPI::METAL:
                 return nvrhi::ObjectTypes::Metal_Texture;
@@ -100,8 +102,10 @@ namespace nvrhi::uaa
                 return nvrhi::ObjectTypes::VK_ImageView;
             case nvrhi::GraphicsAPI::D3D12:
                 return nvrhi::ObjectTypes::D3D12_ShaderResourceViewGpuDescriptor;
+#if (defined(UAA_WITH_D3D11) && UAA_WITH_D3D11) || (defined(UAA_WITH_DX11) && UAA_WITH_DX11)
             case nvrhi::GraphicsAPI::D3D11:
                 return nvrhi::ObjectTypes::D3D11_ShaderResourceView;
+#endif
 #if defined(UAA_WITH_METAL) && UAA_WITH_METAL
             case nvrhi::GraphicsAPI::METAL:
                 return nvrhi::ObjectTypes::Metal_Texture;
@@ -119,8 +123,10 @@ namespace nvrhi::uaa
                 return nvrhi::ObjectTypes::VK_ImageView;
             case nvrhi::GraphicsAPI::D3D12:
                 return nvrhi::ObjectTypes::D3D12_DepthStencilViewDescriptor;
+#if (defined(UAA_WITH_D3D11) && UAA_WITH_D3D11) || (defined(UAA_WITH_DX11) && UAA_WITH_DX11)
             case nvrhi::GraphicsAPI::D3D11:
                 return nvrhi::ObjectTypes::D3D11_DepthStencilView;
+#endif
 #if defined(UAA_WITH_METAL) && UAA_WITH_METAL
             case nvrhi::GraphicsAPI::METAL:
                 return nvrhi::ObjectTypes::Metal_Texture;
@@ -223,18 +229,16 @@ namespace nvrhi::uaa
 #endif
                 break;
 
-            case nvrhi::GraphicsAPI::D3D11:
 #if (defined(UAA_WITH_D3D11) && UAA_WITH_D3D11) || (defined(UAA_WITH_DX11) && UAA_WITH_DX11)
+            case nvrhi::GraphicsAPI::D3D11:
                 UAA_CHECK(isNonNullObject(dev->getNativeObject(nvrhi::ObjectTypes::D3D11_Device)), "D3D11_Device must be non-null");
                 UAA_CHECK(isNonNullObject(dev->getNativeObject(nvrhi::ObjectTypes::D3D11_DeviceContext)), "D3D11_DeviceContext must be non-null");
                 UAA_CHECK(isNonNullObject(dev->getNativeObject(nvrhi::ObjectTypes::Nvrhi_D3D11_Device)), "Nvrhi_D3D11_Device must be non-null");
                 UAA_CHECK(isNonNullObject(cmd->getNativeObject(nvrhi::ObjectTypes::D3D11_DeviceContext)), "CommandList D3D11_DeviceContext must be non-null");
                 UAA_CHECK(isNonNullObject(buf->getNativeObject(nvrhi::ObjectTypes::D3D11_Buffer)), "D3D11_Buffer must be non-null");
                 UAA_CHECK(isNonNullObject(tex->getNativeObject(nvrhi::ObjectTypes::D3D11_Resource)), "Texture D3D11_Resource must be non-null");
-#else
-                UAA_CHECK(false, "D3D11 backend active without UAA_WITH_D3D11");
-#endif
                 break;
+#endif
 
             default:
                 ctx.skip("Unsupported GraphicsAPI for NAT.Objects");
@@ -306,11 +310,13 @@ namespace nvrhi::uaa
                 nativeCmd = cmd->getNativeObject(nvrhi::ObjectTypes::D3D12_GraphicsCommandList);
                 (void)dev->getNativeQueue(nvrhi::ObjectTypes::D3D12_CommandQueue, nvrhi::CommandQueue::Graphics);
                 break;
+#if (defined(UAA_WITH_D3D11) && UAA_WITH_D3D11) || (defined(UAA_WITH_DX11) && UAA_WITH_DX11)
             case nvrhi::GraphicsAPI::D3D11:
                 nativeDev = dev->getNativeObject(nvrhi::ObjectTypes::D3D11_Device);
                 nativeBuf = buf->getNativeObject(nvrhi::ObjectTypes::D3D11_Buffer);
                 nativeTex = tex->getNativeObject(nvrhi::ObjectTypes::D3D11_Resource);
                 nativeCmd = cmd->getNativeObject(nvrhi::ObjectTypes::D3D11_DeviceContext);
+#endif
                 break;
             default:
                 cmd->close();

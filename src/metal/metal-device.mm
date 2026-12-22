@@ -733,10 +733,8 @@ namespace nvrhi::metal
         return SamplerHandle::Create(result);
     }
 
-    InputLayoutHandle Device::createInputLayout(const VertexAttributeDesc* d, uint32_t attributeCount, IShader* vertexShader)
+    InputLayoutHandle Device::createInputLayout(const VertexAttributeDesc* d, uint32_t attributeCount)
     {
-        (void)vertexShader;
-
         InputLayout* result = new InputLayout();
         result->attributes.assign(d, d + attributeCount);
         return InputLayoutHandle::Create(result);

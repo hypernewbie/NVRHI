@@ -1096,7 +1096,7 @@ namespace nvrhi::uaa
                 exactAttrs[1].setName("COLOR0");
                 exactAttrs[3].setName("COLOR1");
 
-                nvrhi::InputLayoutHandle inputLayout = dev->createInputLayout(exactAttrs, 4, vs);
+                nvrhi::InputLayoutHandle inputLayout = dev->createInputLayout(exactAttrs, 4);
                 UAA_CHECK(inputLayout != nullptr, "Failed to create input layout");
 
                 nvrhi::BindingLayoutHandle layout0 = dev->createBindingLayout(
@@ -1302,7 +1302,6 @@ namespace nvrhi::uaa
             UAA_CHECK_EQ(preserved.size, 123ull, "IDevice::queryMemoryRequirements must preserve size");
             UAA_CHECK_EQ(preserved.alignment, 456ull, "IDevice::queryMemoryRequirements must preserve alignment");
 
-            const bool isD3D11 = (fix.api() == nvrhi::GraphicsAPI::D3D11);
             const bool isMetal = (fix.api() == nvrhi::GraphicsAPI::METAL);
 
             for (const uint64_t byteSize : { 1024ull, 131072ull })
@@ -1315,27 +1314,18 @@ namespace nvrhi::uaa
                 nvrhi::MemoryRequirements queried{ 111u, 222u };
                 const bool ok = static_cast<nvrhi::IResource*>(buf.Get())->queryMemoryRequirements(queried);
 
-                if (isD3D11)
+                UAA_CHECK(legacy.size >= byteSize, "getBufferMemoryRequirements size smaller than byteSize");
+                UAA_CHECK(isPowerOfTwo(legacy.alignment), "getBufferMemoryRequirements alignment must be power of two");
+                if (ok)
                 {
-                    UAA_CHECK(!ok, "D3D11 queryMemoryRequirements should return false");
-                    UAA_CHECK_EQ(queried.size, 111ull, "D3D11 queryMemoryRequirements must preserve size");
-                    UAA_CHECK_EQ(queried.alignment, 222ull, "D3D11 queryMemoryRequirements must preserve alignment");
+                    UAA_CHECK_EQ(queried.size, legacy.size, "queryMemoryRequirements size disagrees with legacy API");
+                    UAA_CHECK_EQ(queried.alignment, legacy.alignment, "queryMemoryRequirements alignment disagrees with legacy API");
                 }
                 else
                 {
-                    UAA_CHECK(legacy.size >= byteSize, "getBufferMemoryRequirements size smaller than byteSize");
-                    UAA_CHECK(isPowerOfTwo(legacy.alignment), "getBufferMemoryRequirements alignment must be power of two");
-                    if (ok)
-                    {
-                        UAA_CHECK_EQ(queried.size, legacy.size, "queryMemoryRequirements size disagrees with legacy API");
-                        UAA_CHECK_EQ(queried.alignment, legacy.alignment, "queryMemoryRequirements alignment disagrees with legacy API");
-                    }
-                    else
-                    {
-                        UAA_CHECK(isMetal, "Only Metal is expected to omit IBuffer::queryMemoryRequirements");
-                        UAA_CHECK_EQ(queried.size, 111ull, "Preserved output size mismatch when queryMemoryRequirements returns false");
-                        UAA_CHECK_EQ(queried.alignment, 222ull, "Preserved output alignment mismatch when queryMemoryRequirements returns false");
-                    }
+                    UAA_CHECK(isMetal, "Only Metal is expected to omit IBuffer::queryMemoryRequirements");
+                    UAA_CHECK_EQ(queried.size, 111ull, "Preserved output size mismatch when queryMemoryRequirements returns false");
+                    UAA_CHECK_EQ(queried.alignment, 222ull, "Preserved output alignment mismatch when queryMemoryRequirements returns false");
                 }
             }
 

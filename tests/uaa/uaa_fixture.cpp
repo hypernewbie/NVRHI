@@ -577,9 +577,6 @@ namespace nvrhi::uaa
             case nvrhi::GraphicsAPI::D3D12:
                 path += "bin/dxil/" + baseName + ".dxil";
                 break;
-            case nvrhi::GraphicsAPI::D3D11:
-                path += "bin/dxbc/" + baseName + ".dxbc";
-                break;
             default:
                 throw TestFailureException("Unsupported GraphicsAPI in loadShaderBinary");
             }

@@ -682,23 +682,15 @@ namespace nvrhi::uaa
             TestFixture& fix = *ctx.fixture;
             nvrhi::IDevice* dev = fix.device();
 
-            const bool supportsBindless = (fix.api() != nvrhi::GraphicsAPI::D3D11);
             nvrhi::BindingLayoutHandle bindlessLayout;
-            if (supportsBindless)
-            {
-                nvrhi::BindlessLayoutDesc bld;
-                bld.setVisibility(nvrhi::ShaderType::Compute)
-                   .setFirstSlot(0)
-                   .setMaxCapacity(128)
-                   .setUpdateAfterBind(false)
-                   .addRegisterSpace(nvrhi::BindingLayoutItem::Texture_SRV(0));
-                bindlessLayout = dev->createBindlessLayout(bld);
-                UAA_CHECK(bindlessLayout != nullptr, "createBindlessLayout failed in STR.Resize");
-            }
-            else
-            {
-                ctx.note("D3D11 does not support bindless descriptor tables; exercising texture resize/churn cycles only");
-            }
+            nvrhi::BindlessLayoutDesc bld;
+            bld.setVisibility(nvrhi::ShaderType::Compute)
+               .setFirstSlot(0)
+               .setMaxCapacity(128)
+               .setUpdateAfterBind(false)
+               .addRegisterSpace(nvrhi::BindingLayoutItem::Texture_SRV(0));
+            bindlessLayout = dev->createBindlessLayout(bld);
+            UAA_CHECK(bindlessLayout != nullptr, "createBindlessLayout failed in STR.Resize");
 
             constexpr uint32_t kCycles = 20;
             for (uint32_t cycle = 0; cycle < kCycles; ++cycle)
@@ -716,34 +708,31 @@ namespace nvrhi::uaa
                 nvrhi::TextureHandle tex = dev->createTexture(texDesc);
                 UAA_CHECK(tex != nullptr, "createTexture failed in STR.Resize");
 
-                if (supportsBindless)
+                nvrhi::DescriptorTableHandle table = dev->createDescriptorTable(bindlessLayout);
+                UAA_CHECK(table != nullptr, "createDescriptorTable failed in STR.Resize");
+
+                dev->resizeDescriptorTable(table, 128, false);
+                for (uint32_t slot : { 0u, 1u, 7u, 15u, 63u, 127u })
                 {
-                    nvrhi::DescriptorTableHandle table = dev->createDescriptorTable(bindlessLayout);
-                    UAA_CHECK(table != nullptr, "createDescriptorTable failed in STR.Resize");
-
-                    dev->resizeDescriptorTable(table, 128, false);
-                    for (uint32_t slot : { 0u, 1u, 7u, 15u, 63u, 127u })
-                    {
-                        const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
-                        UAA_CHECK(wrote, "writeDescriptorTable failed at capacity 128");
-                    }
-
-                    dev->resizeDescriptorTable(table, 16, true);
-                    for (uint32_t slot : { 0u, 3u, 15u })
-                    {
-                        const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
-                        UAA_CHECK(wrote, "writeDescriptorTable failed after shrinking to 16");
-                    }
-
-                    dev->resizeDescriptorTable(table, 64, true);
-                    for (uint32_t slot : { 0u, 31u })
-                    {
-                        const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
-                        UAA_CHECK(wrote, "writeDescriptorTable failed after regrowing to 64");
-                    }
-
-                    table = nullptr;
+                    const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
+                    UAA_CHECK(wrote, "writeDescriptorTable failed at capacity 128");
                 }
+
+                dev->resizeDescriptorTable(table, 16, true);
+                for (uint32_t slot : { 0u, 3u, 15u })
+                {
+                    const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
+                    UAA_CHECK(wrote, "writeDescriptorTable failed after shrinking to 16");
+                }
+
+                dev->resizeDescriptorTable(table, 64, true);
+                for (uint32_t slot : { 0u, 31u })
+                {
+                    const bool wrote = dev->writeDescriptorTable(table, nvrhi::BindingSetItem::Texture_SRV(slot, tex));
+                    UAA_CHECK(wrote, "writeDescriptorTable failed after regrowing to 64");
+                }
+
+                table = nullptr;
 
                 tex = nullptr;
                 if ((cycle % 5u) == 4u)
@@ -832,14 +821,10 @@ namespace nvrhi::uaa
                     try
                     {
                         nvrhi::IDevice* dev = fix.device();
-                        if (fix.api() != nvrhi::GraphicsAPI::D3D11)
-                        {
-                            trackers[i] = dev->createCommandListLifetimeTracker(nvrhi::CommandQueue::Graphics);
-                        }
+                        trackers[i] = dev->createCommandListLifetimeTracker(nvrhi::CommandQueue::Graphics);
 
                         nvrhi::CommandListParameters clParams;
-                        clParams.setEnableImmediateExecution(false)
-                                .setQueueType(nvrhi::CommandQueue::Graphics)
+                        clParams.setQueueType(nvrhi::CommandQueue::Graphics)
                                 .setLifetimeTracker(trackers[i].Get());
 
                         cmds[i] = dev->createCommandList(clParams);

@@ -33,7 +33,7 @@ If a driver aborts, rerun the affected case with `--filter <id>` and keep its lo
 
 The bundled SPIR-V and DXIL binaries allow test execution without shader tools. `shaders/manifest.json` records artifact hashes, compiler information, profiles and flags. To rebuild the regular fixtures, make DXC, `spirv-val`, `spirv-link`, `spirv-dis` and `spirv-cross` available in PATH or under `VULKAN_SDK/bin`, then build the `nvrhi_uaa_compile_shaders` target. The generator retains the checked-in Metal SPIR-V fixtures unless invoked with `--update-frozen`.
 
-D3D11 needs Shader Model 5 DXBC. From a Windows SDK environment, run `python shaders/compile_shaders.py --fxc <path-to-fxc>` from `tests/uaa`. The FXC path has yet to be verified on Windows.
+D3D11 support is dormant. Upstream NVRHI removed the D3D11 backend and `<nvrhi/d3d11.h>`. `--backend d3d11` is still accepted and reports that the backend is not compiled in. The D3D11 test sources stay in the tree behind `UAA_WITH_D3D11` and no longer build.
 
 ## Package checks
 

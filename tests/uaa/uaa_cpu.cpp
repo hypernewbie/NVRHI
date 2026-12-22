@@ -901,7 +901,7 @@ namespace nvrhi::uaa
                 uint32_t(nvrhi::FormatSupport::Texture) | uint32_t(nvrhi::FormatSupport::Buffer), "FormatSupport flags");
             UAA_CHECK((nvrhi::ShaderType::Vertex | nvrhi::ShaderType::Pixel) != 0u, "ShaderType flags");
             UAA_CHECK((nvrhi::ColorMask::Red | nvrhi::ColorMask::Alpha) != 0u, "ColorMask flags");
-            UAA_CHECK((nvrhi::SharedResourceFlags::Shared | nvrhi::SharedResourceFlags::Shared_NTHandle) != 0u,
+            UAA_CHECK((nvrhi::SharedResourceFlags::Shared) != 0u,
                 "SharedResourceFlags flags");
 
             UAA_CHECK_EQ(nvrhi::align(0u, 256u), 0u, "align(0, 256)");
@@ -947,7 +947,6 @@ namespace nvrhi::uaa
             UAA_CHECK_NE(std::hash<nvrhi::VariableRateShadingState>{}(vrsA), std::hash<nvrhi::VariableRateShadingState>{}(vrsB),
                 "VariableRateShadingState hash distinguishes enabled/rate");
 
-            UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::D3D11), "D3D11") == 0, "D3D11 string");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::D3D12), "D3D12") == 0, "D3D12 string");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::VULKAN), "Vulkan") == 0, "Vulkan string");
             UAA_CHECK(std::strcmp(nvrhi::utils::GraphicsAPIToString(nvrhi::GraphicsAPI::METAL), "Metal") == 0, "Metal string");
