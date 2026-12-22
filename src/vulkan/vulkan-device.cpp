@@ -380,8 +380,10 @@ namespace nvrhi::vulkan
 
         outData.resize(size);
         res = m_Context.device.getPipelineCacheData(m_Context.pipelineCache, &size, outData.data());
-        if (res != vk::Result::eSuccess)
+        if (res != vk::Result::eSuccess || size < sizeof(vk::PipelineCacheHeaderVersionOne))
         {
+            // Mesa 26.2.4 lavapipe writes the header but reports 20 bytes. A cache shorter than its
+            // own header cannot be re-seeded, so treat it as a driver error.
             outData.clear();
             return false;
         }
