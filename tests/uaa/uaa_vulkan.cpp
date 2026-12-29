@@ -2670,6 +2670,73 @@ namespace nvrhi::uaa
         corruptBackend.reset();
     }
 
+#if !UAA_NVRHI_SHARED // [UAA] - START - Observe the actual dynamic rendering commands.
+    namespace
+    {
+        struct VulkanColorPassRecorder
+        {
+            std::vector<ColorRenderPassEvent>& events;
+            PFN_vkCmdBeginRendering begin = VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdBeginRendering;
+            PFN_vkCmdEndRendering end = VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdEndRendering;
+            inline static VulkanColorPassRecorder* active = nullptr;
+
+            explicit VulkanColorPassRecorder(std::vector<ColorRenderPassEvent>& output)
+                : events(output)
+            {
+                active = this;
+                VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdBeginRendering = onBegin;
+                VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdEndRendering = onEnd;
+            }
+
+            ~VulkanColorPassRecorder()
+            {
+                VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdBeginRendering = begin;
+                VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdEndRendering = end;
+                active = nullptr;
+            }
+
+            static VKAPI_ATTR void VKAPI_CALL onBegin(VkCommandBuffer cmd, const VkRenderingInfo* info)
+            {
+                ColorAttachmentActions actions;
+                actions.load = ColorAttachmentLoadAction(0xff);
+                if (info->colorAttachmentCount == 1 && info->viewMask == 0 && info->layerCount == 1)
+                {
+                    const VkRenderingAttachmentInfo& color = info->pColorAttachments[0];
+                    switch (color.loadOp)
+                    {
+                    case VK_ATTACHMENT_LOAD_OP_LOAD: actions.load = ColorAttachmentLoadAction::Load; break;
+                    case VK_ATTACHMENT_LOAD_OP_CLEAR: actions.load = ColorAttachmentLoadAction::Clear; break;
+                    case VK_ATTACHMENT_LOAD_OP_DONT_CARE: actions.load = ColorAttachmentLoadAction::Discard; break;
+                    default: break;
+                    }
+                    if (actions.load == ColorAttachmentLoadAction::Clear)
+                    {
+                        const float* value = color.clearValue.color.float32;
+                        actions.clearColor = Color(value[0], value[1], value[2], value[3]);
+                    }
+                    actions.discardStore = color.storeOp == VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                    if (!color.imageView || (color.storeOp != VK_ATTACHMENT_STORE_OP_STORE && !actions.discardStore))
+                        actions.load = ColorAttachmentLoadAction(0xff);
+                }
+                active->events.push_back({true, actions});
+                active->begin(cmd, info);
+            }
+
+            static VKAPI_ATTR void VKAPI_CALL onEnd(VkCommandBuffer cmd)
+            {
+                active->events.emplace_back();
+                active->end(cmd);
+            }
+        };
+    }
+
+    void recordVulkanColorPasses(std::vector<ColorRenderPassEvent>& events, const std::function<void()>& record)
+    {
+        VulkanColorPassRecorder recorder(events);
+        record();
+    }
+#endif // [UAA] - END
+
     UAA_REGISTER_TEST("NAT.VulkanSync", "native,vulkan", testVulkanSync);
     UAA_REGISTER_TEST("NAT.VulkanPipelineCache", "native,vulkan", testVulkanPipelineCache);
 } // namespace nvrhi::uaa

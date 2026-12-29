@@ -147,6 +147,13 @@ namespace nvrhi::uaa
         }
     };
 
+    // [UAA] Native render pass observations, in recording order.
+    struct ColorRenderPassEvent
+    {
+        bool begin = false;
+        ColorAttachmentActions actions;
+    };
+
     std::unique_ptr<IBackendContext> createBackendContext(
         const std::string& backendName,
         const BackendConfig& config,
@@ -155,6 +162,9 @@ namespace nvrhi::uaa
         bool& outIsUnavailable);
 
 #if defined(UAA_WITH_VULKAN) && UAA_WITH_VULKAN
+#if !UAA_NVRHI_SHARED
+    void recordVulkanColorPasses(std::vector<ColorRenderPassEvent>& events, const std::function<void()>& record); // [UAA]
+#endif
     std::unique_ptr<IBackendContext> createVulkanBackend(
         const BackendConfig& config,
         nvrhi::IMessageCallback* messageCallback,
@@ -164,6 +174,7 @@ namespace nvrhi::uaa
 
 #if defined(UAA_WITH_METAL) && UAA_WITH_METAL
     bool metalSupportsTimerQueries(void* device);
+    void recordMetalColorPasses(nvrhi::IDevice* device, std::vector<ColorRenderPassEvent>& events, const std::function<void()>& record); // [UAA]
 
     std::unique_ptr<IBackendContext> createMetalBackend(
         const BackendConfig& config,

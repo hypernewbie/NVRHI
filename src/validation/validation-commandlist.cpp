@@ -552,6 +552,47 @@ namespace nvrhi::validation
         if (!requireType(CommandQueue::Graphics, "setGraphicsState"))
             return;
 
+        // [UAA] - START - Explicit actions apply to one direct draw on Vulkan or Metal.
+        const bool explicitColorActions = state.colorAttachmentActions.isExplicit();
+        if (explicitColorActions || m_CurrentGraphicsState.colorAttachmentActions.isExplicit())
+            m_GraphicsStateSet = false;
+        if (explicitColorActions)
+        {
+            const GraphicsAPI api = m_Device->getGraphicsAPI();
+            if (api != GraphicsAPI::VULKAN && api != GraphicsAPI::METAL)
+            {
+                error("setGraphicsState: explicit colour attachment actions are not supported on this backend");
+                return;
+            }
+            if (state.framebuffer)
+            {
+                const auto& framebuffer = state.framebuffer->getDesc();
+                const auto& info = state.framebuffer->getFramebufferInfo();
+                if (framebuffer.colorAttachments.size() != 1 || !framebuffer.colorAttachments[0].valid() ||
+                    framebuffer.colorAttachments[0].isReadOnly || framebuffer.depthAttachment.valid() ||
+                    framebuffer.shadingRateAttachment.valid() || info.sampleCount != 1 || info.arraySize != 1)
+                {
+                    error("setGraphicsState: explicit colour actions require a single writable colour attachment slice");
+                    return;
+                }
+                const auto& textureDesc = framebuffer.colorAttachments[0].texture->getDesc();
+                const Format format = info.colorFormats[0];
+                const FormatInfo& formatInfo = getFormatInfo(format);
+                if ((formatInfo.kind != FormatKind::Float && formatInfo.kind != FormatKind::Normalized) || formatInfo.blockSize != 1 ||
+                    textureDesc.dimension == TextureDimension::Texture3D || format != textureDesc.format)
+                {
+                    error("setGraphicsState: unsupported texture or format for explicit colour actions");
+                    return;
+                }
+            }
+            if (state.colorAttachmentActions.load > ColorAttachmentLoadAction::Discard || state.indirectParams)
+            {
+                error("setGraphicsState: invalid colour attachment actions or indirect arguments");
+                return;
+            }
+        }
+        // [UAA] - END
+
         bool anyErrors = false;
         std::stringstream ss;
         ss << "setGraphicsState: " << std::endl;
@@ -655,6 +696,14 @@ namespace nvrhi::validation
             return;
 
         m_CommandList->draw(args);
+
+        // [UAA] - START
+        if (m_CurrentGraphicsState.colorAttachmentActions.isExplicit())
+        {
+            m_CurrentGraphicsState.colorAttachmentActions = {};
+            m_GraphicsStateSet = false;
+        }
+        // [UAA] - END
     }
 
     void CommandListWrapper::drawIndexed(const DrawArguments& args)
@@ -671,6 +720,14 @@ namespace nvrhi::validation
                 "Note that setting compute state invalidates the graphics state.");
             return;
         }
+
+        // [UAA] - START
+        if (m_CurrentGraphicsState.colorAttachmentActions.isExplicit())
+        {
+            error("drawIndexed: explicit colour attachment actions require draw()");
+            return;
+        }
+        // [UAA] - END
 
         if (m_CurrentGraphicsState.indexBuffer.buffer == nullptr)
         {

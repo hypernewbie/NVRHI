@@ -493,7 +493,29 @@ namespace nvrhi::vulkan
         }
     }
 
-    void CommandList::beginRenderPass(nvrhi::IFramebuffer* _framebuffer)
+    // [UAA] Order attachment accesses across the explicit pass boundaries even when the layout is unchanged.
+    static void synchronizeColorAttachment(vk::CommandBuffer cmdBuf, const Framebuffer& framebuffer)
+    {
+        const auto& attachment = framebuffer.desc.colorAttachments[0];
+        const Texture* texture = checked_cast<Texture*>(attachment.texture);
+        const auto subresources = attachment.subresources.resolve(texture->desc, true);
+        const auto target = convertResourceState(ResourceStates::RenderTarget, true);
+        const auto barrier = vk::ImageMemoryBarrier2()
+            .setSrcStageMask(target.stageFlags)
+            .setDstStageMask(target.stageFlags)
+            .setSrcAccessMask(target.accessMask)
+            .setDstAccessMask(target.accessMask)
+            .setOldLayout(target.imageLayout)
+            .setNewLayout(target.imageLayout)
+            .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+            .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+            .setImage(texture->image)
+            .setSubresourceRange(vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor,
+                subresources.baseMipLevel, 1, subresources.baseArraySlice, 1));
+        cmdBuf.pipelineBarrier2(vk::DependencyInfo().setImageMemoryBarrierCount(1).setPImageMemoryBarriers(&barrier));
+    }
+
+    void CommandList::beginRenderPass(nvrhi::IFramebuffer* _framebuffer, const ColorAttachmentActions& colorActions) // [UAA]
     {
         endRenderPass();
 
@@ -518,15 +540,37 @@ namespace nvrhi::vulkan
         if (framebuffer->shadingRateAttachment.imageView)
             renderingInfo.setPNext(&framebuffer->shadingRateAttachment);
         
+        // [UAA] - START - Actions belong to this rendering scope, not to the framebuffer.
+        vk::RenderingAttachmentInfo colorAttachment;
+        if (colorActions.isExplicit())
+        {
+            assert(framebuffer->colorAttachments.size() == 1);
+            colorAttachment = framebuffer->colorAttachments[0];
+            if (colorActions.load == ColorAttachmentLoadAction::Clear)
+            {
+                const Color& color = colorActions.clearColor;
+                colorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+                colorAttachment.clearValue.setColor(vk::ClearColorValue().setFloat32({ color.r, color.g, color.b, color.a }));
+            }
+            else if (colorActions.load == ColorAttachmentLoadAction::Discard)
+                colorAttachment.loadOp = vk::AttachmentLoadOp::eDontCare;
+            if (colorActions.discardStore)
+                colorAttachment.storeOp = vk::AttachmentStoreOp::eDontCare;
+            renderingInfo.setPColorAttachments(&colorAttachment);
+        }
+        // [UAA] - END
+
         m_CurrentCmdBuf->cmdBuf.beginRendering(renderingInfo);
+        m_RenderPassActive = true; // [UAA]
         m_CurrentCmdBuf->referencedResources.push_back(framebuffer);
     }
 
     void CommandList::endRenderPass()
     {
-        if (m_CurrentGraphicsState.framebuffer || m_CurrentMeshletState.framebuffer)
+        if (m_RenderPassActive) // [UAA]
         {
             m_CurrentCmdBuf->cmdBuf.endRendering();
+            m_RenderPassActive = false; // [UAA]
             m_CurrentGraphicsState.framebuffer = nullptr;
             m_CurrentMeshletState.framebuffer = nullptr;
         }
@@ -560,16 +604,21 @@ namespace nvrhi::vulkan
             updatePipeline = true;
         }
 
-        if (m_CurrentGraphicsState.framebuffer != state.framebuffer || anyBarriers /* because barriers cannot be set inside a renderpass */)
+        const bool explicitColorActions = state.colorAttachmentActions.isExplicit(); // [UAA]
+        if (explicitColorActions || m_CurrentGraphicsState.framebuffer != state.framebuffer || anyBarriers /* because barriers cannot be set inside a renderpass */)
         {
             endRenderPass();
         }
 
         commitBarriers();
 
-        if(!m_CurrentGraphicsState.framebuffer)
+        if (!m_RenderPassActive && !explicitColorActions) // [UAA] Defer explicit loads until draw().
         {
             beginRenderPass(fb);
+        }
+        else if (explicitColorActions)
+        {
+            m_CurrentCmdBuf->referencedResources.push_back(fb);
         }
 
         m_CurrentPipelineLayout = pso->pipelineLayout;
@@ -685,12 +734,38 @@ namespace nvrhi::vulkan
     {
         assert(m_CurrentCmdBuf);
 
+        // [UAA] - START - Apply the actions only to the draw that consumes them.
+        const ColorAttachmentActions actions = m_CurrentGraphicsState.colorAttachmentActions;
+        Framebuffer* framebuffer = nullptr;
+        if (actions.isExplicit())
+        {
+            m_CurrentGraphicsState.colorAttachmentActions = {};
+            if (args.vertexCount == 0 || args.instanceCount == 0)
+                return;
+
+            framebuffer = checked_cast<Framebuffer*>(m_CurrentGraphicsState.framebuffer);
+            if (m_EnableAutomaticBarriers)
+                setResourceStatesForFramebuffer(framebuffer);
+            commitBarriers();
+            synchronizeColorAttachment(m_CurrentCmdBuf->cmdBuf, *framebuffer);
+            beginRenderPass(framebuffer, actions);
+        }
+        // [UAA] - END
+
         updateGraphicsVolatileBuffers();
 
         m_CurrentCmdBuf->cmdBuf.draw(args.vertexCount,
             args.instanceCount,
             args.startVertexLocation,
             args.startInstanceLocation);
+
+        // [UAA] - START
+        if (framebuffer)
+        {
+            endRenderPass();
+            synchronizeColorAttachment(m_CurrentCmdBuf->cmdBuf, *framebuffer);
+        }
+        // [UAA] - END
     }
 
     void CommandList::drawIndexed(const DrawArguments& args)

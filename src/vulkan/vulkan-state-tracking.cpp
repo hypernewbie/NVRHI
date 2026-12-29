@@ -131,7 +131,7 @@ namespace nvrhi::vulkan
             }
         }
 
-        if (m_BindingStatesDirty || m_CurrentGraphicsState.framebuffer != state.framebuffer)
+        if (m_BindingStatesDirty || !m_RenderPassActive || m_CurrentGraphicsState.framebuffer != state.framebuffer) // [UAA]
         {
             setResourceStatesForFramebuffer(state.framebuffer);
         }

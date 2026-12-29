@@ -114,8 +114,7 @@ namespace nvrhi::metal
     void CommandList::open()
     {
         endEncoder();
-        m_CurrentComputePipeline = nullptr;
-        m_CurrentGraphicsPipeline = nullptr;
+        clearState(); // [UAA]
         m_ReferencedResources.clear();
         m_SampledTimerQueries.clear();
         m_CommandBuffer = [m_Device->getQueue() commandBuffer];
@@ -125,6 +124,7 @@ namespace nvrhi::metal
     void CommandList::close()
     {
         endEncoder();
+        m_CurrentGraphicsState.colorAttachmentActions = {}; // [UAA]
         m_IsOpen = false;
     }
 
@@ -132,6 +132,7 @@ namespace nvrhi::metal
     {
         m_CurrentComputePipeline = nullptr;
         m_CurrentGraphicsPipeline = nullptr;
+        m_CurrentGraphicsState.colorAttachmentActions = {}; // [UAA]
     }
 
     void CommandList::endEncoder()
@@ -148,6 +149,11 @@ namespace nvrhi::metal
         if (m_RenderEncoder)
         {
             [m_RenderEncoder endEncoding];
+#ifdef NVRHI_METAL_TEST_HOOKS // [UAA]
+            const auto& hook = m_Device->renderPassHook;
+            if (hook.record)
+                hook.record(hook.context, nullptr);
+#endif
             m_RenderEncoder = nil;
             m_RenderEncoderStateValid = false;
             // The framebuffer stays, because the pass is reopened with it when the
@@ -202,6 +208,7 @@ namespace nvrhi::metal
         if (!pso)
             return;
 
+        m_CurrentGraphicsState.colorAttachmentActions = {}; // [UAA]
         m_CurrentComputeState = state;
         m_CurrentComputePipeline = pso;
         m_IndirectBuffer = checked_cast<Buffer*>(state.indirectParams);
@@ -756,7 +763,7 @@ namespace nvrhi::metal
 
     // ------------------------------------------------------------------ Graphics
 
-    id<MTLRenderCommandEncoder> CommandList::getRenderEncoder(Framebuffer* framebuffer)
+    id<MTLRenderCommandEncoder> CommandList::getRenderEncoder(Framebuffer* framebuffer, const ColorAttachmentActions& colorActions) // [UAA]
     {
         // The render pass holds the attachments, so a new framebuffer needs a new pass.
         if (m_RenderEncoder)
@@ -782,6 +789,22 @@ namespace nvrhi::metal
             colorAttachment.texture = texture->texture;
             colorAttachment.loadAction = MTLLoadActionLoad;
             colorAttachment.storeAction = MTLStoreActionStore;
+
+            // [UAA] - START - Apply explicit actions to colour attachment zero on this encoder only.
+            if (i == 0 && colorActions.isExplicit())
+            {
+                if (colorActions.load == ColorAttachmentLoadAction::Clear)
+                {
+                    const Color& color = colorActions.clearColor;
+                    colorAttachment.loadAction = MTLLoadActionClear;
+                    colorAttachment.clearColor = MTLClearColorMake(color.r, color.g, color.b, color.a);
+                }
+                else if (colorActions.load == ColorAttachmentLoadAction::Discard)
+                    colorAttachment.loadAction = MTLLoadActionDontCare;
+                if (colorActions.discardStore)
+                    colorAttachment.storeAction = MTLStoreActionDontCare;
+            }
+            // [UAA] - END
 
             // The attachment selects its mip, array slice or depth plane from the framebuffer.
             colorAttachment.level = attachment.subresources.baseMipLevel;
@@ -816,6 +839,11 @@ namespace nvrhi::metal
         }
 
         m_RenderEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:passDescriptor];
+#ifdef NVRHI_METAL_TEST_HOOKS // [UAA]
+        const auto& hook = m_Device->renderPassHook;
+        if (m_RenderEncoder && hook.record)
+            hook.record(hook.context, Object((__bridge void*)passDescriptor));
+#endif
         m_RenderEncoderFramebuffer = framebuffer;
         m_RenderEncoderStateValid = false;
         return m_RenderEncoder;
@@ -830,7 +858,23 @@ namespace nvrhi::metal
 
         m_CurrentGraphicsState = state;
 
-        id<MTLRenderCommandEncoder> encoder = getRenderEncoder(framebuffer);
+        // [UAA] - START - Do not open a clearing or discarding encoder until draw().
+        if (state.colorAttachmentActions.isExplicit())
+        {
+            endEncoder();
+            m_CurrentGraphicsPipeline = pso;
+            m_RenderEncoderFramebuffer = framebuffer;
+            m_ReferencedResources.push_back(pso);
+            m_ReferencedResources.push_back(framebuffer);
+            return;
+        }
+        applyGraphicsState(state, pso, framebuffer, {});
+    }
+
+    void CommandList::applyGraphicsState(const GraphicsState& state, GraphicsPipeline* pso, Framebuffer* framebuffer, const ColorAttachmentActions& colorActions)
+    {
+        id<MTLRenderCommandEncoder> encoder = getRenderEncoder(framebuffer, colorActions);
+        // [UAA] - END
         if (!encoder)
             return;
 
@@ -1504,12 +1548,13 @@ namespace nvrhi::metal
         }
     }
 
-    bool CommandList::reopenRenderEncoder()
+    bool CommandList::reopenRenderEncoder(const ColorAttachmentActions& colorActions) // [UAA]
     {
-        if (!m_RenderEncoderFramebuffer)
+        auto* pso = checked_cast<GraphicsPipeline*>(m_CurrentGraphicsState.pipeline);
+        if (!m_RenderEncoderFramebuffer || !pso)
             return false;
 
-        setGraphicsState(m_CurrentGraphicsState);
+        applyGraphicsState(m_CurrentGraphicsState, pso, m_RenderEncoderFramebuffer, colorActions);
         return m_RenderEncoder != nil;
     }
 
@@ -1518,8 +1563,17 @@ namespace nvrhi::metal
         if (!m_CurrentGraphicsPipeline)
             return;
 
-        if (!m_RenderEncoder && !reopenRenderEncoder())
+        // [UAA] - START - Consume the actions before reopening the encoder so replay uses the defaults.
+        const ColorAttachmentActions actions = m_CurrentGraphicsState.colorAttachmentActions;
+        if (actions.isExplicit())
+        {
+            m_CurrentGraphicsState.colorAttachmentActions = {};
+            if (args.vertexCount == 0 || args.instanceCount == 0)
+                return;
+        }
+        if (!m_RenderEncoder && !reopenRenderEncoder(actions))
             return;
+        // [UAA] - END
 
         if (m_CurrentGraphicsPipeline->vertexPushConstants)
             bindPushConstants(m_CurrentGraphicsPipeline->pushConstantBufferIndex, m_CurrentGraphicsPipeline->pushConstantSize, ShaderType::Vertex);
@@ -1528,6 +1582,9 @@ namespace nvrhi::metal
 
         [m_RenderEncoder drawPrimitives:m_CurrentGraphicsPipeline->primitiveType
             vertexStart:args.startVertexLocation vertexCount:args.vertexCount instanceCount:args.instanceCount];
+
+        if (actions.isExplicit()) // [UAA]
+            endEncoder();
     }
 
     void CommandList::drawIndexed(const DrawArguments& args)

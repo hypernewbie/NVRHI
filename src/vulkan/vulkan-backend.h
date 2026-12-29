@@ -1369,6 +1369,7 @@ namespace nvrhi::vulkan
         rt::State m_CurrentRayTracingState;
         bool m_AnyVolatileBufferWrites = false;
         bool m_BindingStatesDirty = false;
+        bool m_RenderPassActive = false; // [UAA] Explicit colour actions open rendering at draw time.
 
         std::unordered_map<rt::IShaderTable*, std::unique_ptr<ShaderTableState>> m_UncachedShaderTableStates;
         ShaderTableState& getShaderTableState(rt::IShaderTable* shaderTable);
@@ -1382,7 +1383,7 @@ namespace nvrhi::vulkan
 
         void bindBindingSets(vk::PipelineBindPoint bindPoint, vk::PipelineLayout pipelineLayout, const BindingSetVector& bindings, BindingVector<uint32_t> const& descriptorSetIdxToBindingIdx);
 
-        void beginRenderPass(nvrhi::IFramebuffer* framebuffer);
+        void beginRenderPass(nvrhi::IFramebuffer* framebuffer, const ColorAttachmentActions& colorActions = {}); // [UAA]
         void endRenderPass();
 
         void insertGraphicsResourceBarriers(const GraphicsState& state);

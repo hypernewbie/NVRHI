@@ -25,6 +25,7 @@
 #include "uaa_backend.h"
 #include "uaa_fixture.h"
 #include "uaa_runner.h"
+#include "../../src/metal/metal-test-hooks.h" // [UAA]
 
 #include <nvrhi/metal.h>
 #if UAA_WITH_VALIDATION
@@ -50,6 +51,43 @@
 
 namespace nvrhi::uaa
 {
+    // [UAA] Observe the descriptor passed to Metal, not the requested GraphicsState.
+    void recordMetalColorPasses(nvrhi::IDevice* device, std::vector<ColorRenderPassEvent>& events, const std::function<void()>& record)
+    {
+        struct ResetHook
+        {
+            metal::IDevice* device;
+            ~ResetHook() { metal::test::setRenderPassHook(device, {}); }
+        } reset{static_cast<metal::IDevice*>(device)};
+
+        metal::test::setRenderPassHook(reset.device, { [](void* data, Object descriptor)
+        {
+            auto& passes = *static_cast<std::vector<ColorRenderPassEvent>*>(data);
+            if (!descriptor.pointer)
+            {
+                passes.emplace_back();
+                return;
+            }
+
+            MTLRenderPassDescriptor* pass = (__bridge MTLRenderPassDescriptor*)descriptor.pointer;
+            MTLRenderPassColorAttachmentDescriptor* color = pass.colorAttachments[0];
+            ColorAttachmentActions actions;
+            switch (color.loadAction)
+            {
+            case MTLLoadActionLoad: actions.load = ColorAttachmentLoadAction::Load; break;
+            case MTLLoadActionClear: actions.load = ColorAttachmentLoadAction::Clear; break;
+            case MTLLoadActionDontCare: actions.load = ColorAttachmentLoadAction::Discard; break;
+            default: actions.load = ColorAttachmentLoadAction(0xff); break;
+            }
+            actions.clearColor = Color(float(color.clearColor.red), float(color.clearColor.green), float(color.clearColor.blue), float(color.clearColor.alpha));
+            actions.discardStore = color.storeAction == MTLStoreActionDontCare;
+            if (!color.texture || (color.storeAction != MTLStoreActionStore && !actions.discardStore))
+                actions.load = ColorAttachmentLoadAction(0xff);
+            passes.push_back({true, actions});
+        }, &events });
+        record();
+    }
+
     bool metalSupportsTimerQueries(void* device)
     {
         id<MTLDevice> metalDevice = (__bridge id<MTLDevice>)device;

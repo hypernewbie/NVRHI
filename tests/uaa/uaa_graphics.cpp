@@ -559,6 +559,113 @@ namespace nvrhi::uaa
             checkPixel(ctx, rtPixels, 32, 16, 16, 0, 255, 0, 255, 2, "GFX.Clear depth/stencil test pass");
         }
 
+        // [UAA] Check native load/store values and scope boundaries, including discard store.
+        void testGfxColorAttachmentActions(TestContext& ctx)
+        {
+            TestFixture& fix = requireFixture(ctx);
+            const auto api = fix.api();
+            if (api != GraphicsAPI::VULKAN && api != GraphicsAPI::METAL)
+                ctx.skip("Explicit colour attachment actions require Vulkan or Metal");
+#if UAA_NVRHI_SHARED
+            if (api == GraphicsAPI::VULKAN)
+                ctx.skip("Vulkan command recording probe requires the static dispatcher");
+#endif
+            IDevice* dev = fix.device();
+            TextureHandle target = createColorTarget(ctx, dev, 32, 32, Format::RGBA8_UNORM, "gfx_color_actions");
+            FramebufferHandle fb = dev->createFramebuffer(FramebufferDesc().addColorAttachment(target));
+            UAA_CHECK(fb != nullptr, "Failed to create colour action framebuffer");
+            SolidPipelineBundle solid = makeSolidBundle(ctx, fix);
+            GraphicsPipelineHandle pso = dev->createGraphicsPipeline(
+                GraphicsPipelineDesc().setVertexShader(solid.vs).setPixelShader(solid.ps).addBindingLayout(solid.layout)
+                    .setRenderState(makeColorOnlyRenderState(RenderState().setRasterState(RasterState().setCullNone()))),
+                fb->getFramebufferInfo());
+            UAA_CHECK(pso != nullptr, "Failed to create colour action pipeline");
+            CommandListHandle cmd = dev->createCommandList();
+            UAA_CHECK(cmd != nullptr, "Failed to create command list");
+            const SolidPC green{{0.f, 1.f, 0.f, 1.f}, 0.f, 1.f, {0.f, 0.f}};
+            const Color red(1.f, 0.f, 0.f, 1.f);
+            const DrawArguments args = DrawArguments().setVertexCount(3);
+            GraphicsState state = GraphicsState().setPipeline(pso).setFramebuffer(fb).addBindingSet(solid.bindingSet)
+                .setViewport(ViewportState().addViewportAndScissorRect(fb->getFramebufferInfo().getViewport()));
+            std::vector<ColorRenderPassEvent> events;
+            events.reserve(10);
+
+            auto draw = [&]()
+            {
+                cmd->setGraphicsState(state);
+                cmd->setPushConstants(&green, sizeof(green));
+                cmd->draw(args);
+            };
+            auto record = [&]()
+            {
+                cmd->open();
+                cmd->clearTextureFloat(target, AllSubresources, red);
+                draw();
+                draw();
+                UAA_CHECK_EQ(events.size(), size_t(1), "Default draws must share one open render pass");
+
+                state.colorAttachmentActions = {ColorAttachmentLoadAction::Clear, false, red};
+                cmd->setGraphicsState(state);
+                UAA_CHECK_EQ(events.size(), size_t(2), "Setting a clear load must end the previous pass but not clear yet");
+                cmd->setPushConstants(&green, sizeof(green));
+                cmd->draw(args);
+                UAA_CHECK_EQ(events.size(), size_t(4), "Clear load must open and close a pass for the draw");
+
+                state.colorAttachmentActions = {ColorAttachmentLoadAction::Discard};
+                draw();
+                UAA_CHECK_EQ(events.size(), size_t(6), "Discard load must open and close a pass for the draw");
+
+                state.colorAttachmentActions = {ColorAttachmentLoadAction::Load, true};
+                draw();
+                UAA_CHECK_EQ(events.size(), size_t(8), "Discard store must end the pass at the draw");
+
+                // A discard store leaves no contents to preserve.
+                cmd->clearTextureFloat(target, AllSubresources, red);
+                state.colorAttachmentActions = {};
+                draw();
+                draw();
+                UAA_CHECK_EQ(events.size(), size_t(9), "Default draws after explicit actions must still share a pass");
+
+                state.colorAttachmentActions = {ColorAttachmentLoadAction::Clear, false, Color(0.f)};
+                cmd->setGraphicsState(state);
+                if (fix.isValidationActive())
+                {
+                    ExpectErrorsGuard errors(fix);
+                    cmd->draw(args);
+                    UAA_CHECK(errors.hasMessageContaining("push constants"), "Expected the draw to be rejected without push constants");
+                    UAA_CHECK_EQ(events.size(), size_t(10), "A rejected draw must not record a clear");
+                }
+                cmd->close();
+                UAA_CHECK_EQ(events.size(), size_t(10), "Closing without a successful draw must not record the pending clear");
+                fix.submitAndWait(cmd);
+            };
+
+#if UAA_WITH_METAL
+            if (api == GraphicsAPI::METAL)
+                recordMetalColorPasses(fix.rawDevice(), events, record);
+#endif
+#if UAA_WITH_VULKAN && !UAA_NVRHI_SHARED
+            if (api == GraphicsAPI::VULKAN)
+                recordVulkanColorPasses(events, record);
+#endif
+
+            const ColorAttachmentActions expected[] = {
+                {}, {ColorAttachmentLoadAction::Clear, false, red}, {ColorAttachmentLoadAction::Discard},
+                {ColorAttachmentLoadAction::Load, true}, {}
+            };
+            UAA_CHECK_EQ(events.size(), size_t(10), "Native pass count mismatch");
+            for (size_t i = 0; i < events.size(); i += 2)
+            {
+                UAA_CHECK(events[i].begin && !events[i + 1].begin, "Native render passes must not overlap");
+                const ColorAttachmentActions& actual = events[i].actions;
+                const ColorAttachmentActions& want = expected[i / 2];
+                UAA_CHECK(actual.load == want.load, "Native colour load action mismatch");
+                UAA_CHECK_EQ(actual.discardStore, want.discardStore, "Native colour store action mismatch");
+                if (want.load == ColorAttachmentLoadAction::Clear)
+                    UAA_CHECK(actual.clearColor == want.clearColor, "Native colour clear value mismatch");
+            }
+        }
+
         void testGfxDraw(TestContext& ctx)
         {
             TestFixture& fix = requireFixture(ctx);
@@ -1958,6 +2065,7 @@ namespace nvrhi::uaa
 
     UAA_REGISTER_TEST("GFX.Framebuffer", "core", testGfxFramebuffer);
     UAA_REGISTER_TEST("GFX.Clear", "core", testGfxClear);
+    UAA_REGISTER_TEST("GFX.ColorAttachmentActions", "core", testGfxColorAttachmentActions); // [UAA]
     UAA_REGISTER_TEST("GFX.Draw", "core", testGfxDraw);
     UAA_REGISTER_TEST("GFX.VertexInput", "core", testGfxVertexInput);
     UAA_REGISTER_TEST("GFX.DrawArguments", "core", testGfxDrawArguments);
