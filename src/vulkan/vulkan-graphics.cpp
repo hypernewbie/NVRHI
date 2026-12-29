@@ -493,7 +493,7 @@ namespace nvrhi::vulkan
         }
     }
 
-    // [UAA] Order attachment accesses across the explicit pass boundaries even when the layout is unchanged.
+    // [UAA] Same-layout passes still need a barrier.
     static void synchronizeColorAttachment(vk::CommandBuffer cmdBuf, const Framebuffer& framebuffer)
     {
         const auto& attachment = framebuffer.desc.colorAttachments[0];
@@ -540,7 +540,7 @@ namespace nvrhi::vulkan
         if (framebuffer->shadingRateAttachment.imageView)
             renderingInfo.setPNext(&framebuffer->shadingRateAttachment);
         
-        // [UAA] - START - Actions belong to this rendering scope, not to the framebuffer.
+        // [UAA] - START
         vk::RenderingAttachmentInfo colorAttachment;
         if (colorActions.isExplicit())
         {
@@ -612,7 +612,7 @@ namespace nvrhi::vulkan
 
         commitBarriers();
 
-        if (!m_RenderPassActive && !explicitColorActions) // [UAA] Defer explicit loads until draw().
+        if (!m_RenderPassActive && !explicitColorActions) // [UAA]
         {
             beginRenderPass(fb);
         }
@@ -734,7 +734,7 @@ namespace nvrhi::vulkan
     {
         assert(m_CurrentCmdBuf);
 
-        // [UAA] - START - Apply the actions only to the draw that consumes them.
+        // [UAA] - START
         const ColorAttachmentActions actions = m_CurrentGraphicsState.colorAttachmentActions;
         Framebuffer* framebuffer = nullptr;
         if (actions.isExplicit())

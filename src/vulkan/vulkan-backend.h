@@ -1369,7 +1369,7 @@ namespace nvrhi::vulkan
         rt::State m_CurrentRayTracingState;
         bool m_AnyVolatileBufferWrites = false;
         bool m_BindingStatesDirty = false;
-        bool m_RenderPassActive = false; // [UAA] Explicit colour actions open rendering at draw time.
+        bool m_RenderPassActive = false; // [UAA]
 
         std::unordered_map<rt::IShaderTable*, std::unique_ptr<ShaderTableState>> m_UncachedShaderTableStates;
         ShaderTableState& getShaderTableState(rt::IShaderTable* shaderTable);

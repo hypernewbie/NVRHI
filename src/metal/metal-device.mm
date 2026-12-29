@@ -1344,7 +1344,6 @@ namespace nvrhi::metal
         m_TestHooks = hooks;
     }
 
-    // [UAA] Test hook for the descriptor the encoder actually uses.
     void test::setRenderPassHook(IDevice* device, const RenderPassHook& hook)
     {
         static_cast<Device*>(device)->renderPassHook = hook;

@@ -502,9 +502,9 @@ namespace nvrhi::metal
         void endEncoder();
         id<MTLComputeCommandEncoder> getComputeEncoder();
         id<MTLBlitCommandEncoder> getBlitEncoder();
-        id<MTLRenderCommandEncoder> getRenderEncoder(Framebuffer* framebuffer, const ColorAttachmentActions& colorActions); // [UAA]
-        void applyGraphicsState(const GraphicsState& state, GraphicsPipeline* pso, Framebuffer* framebuffer, const ColorAttachmentActions& colorActions); // [UAA]
-        bool reopenRenderEncoder(const ColorAttachmentActions& colorActions = {}); // [UAA]
+        id<MTLRenderCommandEncoder> getRenderEncoder(Framebuffer* framebuffer, const ColorAttachmentActions& colorActions);
+        void applyGraphicsState(const GraphicsState& state, GraphicsPipeline* pso, Framebuffer* framebuffer, const ColorAttachmentActions& colorActions);
+        bool reopenRenderEncoder(const ColorAttachmentActions& colorActions = {});
         void sampleTimestamp(TimerQuery* query, bool atPassEnd);
 
         void bindComputeResources(const ComputeState& state);
@@ -601,7 +601,7 @@ namespace nvrhi::metal
         // The caller holds m_Mutex.
         uint64_t submitCommandListLocked(ICommandList* commandList);
 #ifdef NVRHI_METAL_TEST_HOOKS
-        test::RenderPassHook renderPassHook; // [UAA]
+        test::RenderPassHook renderPassHook;
         void setSubmissionHooks(const test::SubmissionHooks& hooks);
         Object getSubmissionEvent() const { return Object((__bridge void*)m_SubmissionEvent); }
         test::ArgumentBufferStats getArgumentBufferStats() const;

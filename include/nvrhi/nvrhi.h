@@ -65,7 +65,7 @@ namespace nvrhi
 {
     // Version of the public API provided by NVRHI.
     // Increment this when any changes to the API are made.
-    static constexpr uint32_t c_HeaderVersion = 30; // [UAA] GraphicsState colour attachment actions
+    static constexpr uint32_t c_HeaderVersion = 30; // [UAA]
 
     // Verifies that the version of the implementation matches the version of the header.
     // Returns true if they match. Use this when initializing apps using NVRHI as a shared library.
@@ -2786,7 +2786,7 @@ namespace nvrhi
     typedef static_vector<IBindingSet*, c_MaxBindingLayouts> BindingSetVector;
 
 
-    // [UAA] - START - Per-draw colour attachment actions
+    // [UAA] - START
     enum class ColorAttachmentLoadAction : uint8_t
     {
         Load,
@@ -2821,10 +2821,7 @@ namespace nvrhi
         IBuffer* indirectParams = nullptr;
         IBuffer* indirectCountBuffer = nullptr;
 
-        // [UAA] Vulkan and Metal only. Applies to one draw() in its own render pass.
-        // Requires one single-sample, single-slice colour attachment in its float or normalized texture format.
-        // Volume textures and additional attachments are not supported.
-        // Set graphics state again before drawing after an explicit action.
+        // [UAA] Vulkan/Metal: rebind graphics state after a draw with explicit actions.
         ColorAttachmentActions colorAttachmentActions;
 
         GraphicsState& setPipeline(IGraphicsPipeline* value) { pipeline = value; return *this; }

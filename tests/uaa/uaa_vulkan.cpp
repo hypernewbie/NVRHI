@@ -2670,7 +2670,7 @@ namespace nvrhi::uaa
         corruptBackend.reset();
     }
 
-#if !UAA_NVRHI_SHARED // [UAA] - START - Observe the actual dynamic rendering commands.
+#if !UAA_NVRHI_SHARED
     namespace
     {
         struct VulkanColorPassRecorder
@@ -2735,7 +2735,7 @@ namespace nvrhi::uaa
         VulkanColorPassRecorder recorder(events);
         record();
     }
-#endif // [UAA] - END
+#endif
 
     UAA_REGISTER_TEST("NAT.VulkanSync", "native,vulkan", testVulkanSync);
     UAA_REGISTER_TEST("NAT.VulkanPipelineCache", "native,vulkan", testVulkanPipelineCache);

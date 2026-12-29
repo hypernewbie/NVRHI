@@ -559,7 +559,6 @@ namespace nvrhi::uaa
             checkPixel(ctx, rtPixels, 32, 16, 16, 0, 255, 0, 255, 2, "GFX.Clear depth/stencil test pass");
         }
 
-        // [UAA] Check native load/store values and scope boundaries, including discard store.
         void testGfxColorAttachmentActions(TestContext& ctx)
         {
             TestFixture& fix = requireFixture(ctx);
@@ -619,7 +618,6 @@ namespace nvrhi::uaa
                 draw();
                 UAA_CHECK_EQ(events.size(), size_t(8), "Discard store must end the pass at the draw");
 
-                // A discard store leaves no contents to preserve.
                 cmd->clearTextureFloat(target, AllSubresources, red);
                 state.colorAttachmentActions = {};
                 draw();
@@ -2065,7 +2063,7 @@ namespace nvrhi::uaa
 
     UAA_REGISTER_TEST("GFX.Framebuffer", "core", testGfxFramebuffer);
     UAA_REGISTER_TEST("GFX.Clear", "core", testGfxClear);
-    UAA_REGISTER_TEST("GFX.ColorAttachmentActions", "core", testGfxColorAttachmentActions); // [UAA]
+    UAA_REGISTER_TEST("GFX.ColorAttachmentActions", "core", testGfxColorAttachmentActions);
     UAA_REGISTER_TEST("GFX.Draw", "core", testGfxDraw);
     UAA_REGISTER_TEST("GFX.VertexInput", "core", testGfxVertexInput);
     UAA_REGISTER_TEST("GFX.DrawArguments", "core", testGfxDrawArguments);

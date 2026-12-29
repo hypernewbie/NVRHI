@@ -45,14 +45,14 @@ namespace nvrhi::metal::test
         uint64_t bufferDeclarations = 0;
     };
 
-    // [UAA] A null descriptor marks the end of a graphics encoder.
+    // Null descriptor on endEncoding.
     struct RenderPassHook
     {
         void (*record)(void* context, Object descriptor) = nullptr;
         void* context = nullptr;
     };
 
-    NVRHI_API void setRenderPassHook(IDevice* device, const RenderPassHook& hook); // [UAA]
+    NVRHI_API void setRenderPassHook(IDevice* device, const RenderPassHook& hook);
     NVRHI_API void setSubmissionHooks(IDevice* device, const SubmissionHooks& hooks);
     NVRHI_API Object getSubmissionEvent(IDevice* device);
     NVRHI_API ArgumentBufferStats getArgumentBufferStats(IDevice* device);

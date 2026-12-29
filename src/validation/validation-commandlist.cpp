@@ -552,7 +552,7 @@ namespace nvrhi::validation
         if (!requireType(CommandQueue::Graphics, "setGraphicsState"))
             return;
 
-        // [UAA] - START - Explicit actions apply to one direct draw on Vulkan or Metal.
+        // [UAA] - START
         const bool explicitColorActions = state.colorAttachmentActions.isExplicit();
         if (explicitColorActions || m_CurrentGraphicsState.colorAttachmentActions.isExplicit())
             m_GraphicsStateSet = false;

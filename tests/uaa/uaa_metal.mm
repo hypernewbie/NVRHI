@@ -25,7 +25,7 @@
 #include "uaa_backend.h"
 #include "uaa_fixture.h"
 #include "uaa_runner.h"
-#include "../../src/metal/metal-test-hooks.h" // [UAA]
+#include "../../src/metal/metal-test-hooks.h"
 
 #include <nvrhi/metal.h>
 #if UAA_WITH_VALIDATION
@@ -51,7 +51,6 @@
 
 namespace nvrhi::uaa
 {
-    // [UAA] Observe the descriptor passed to Metal, not the requested GraphicsState.
     void recordMetalColorPasses(nvrhi::IDevice* device, std::vector<ColorRenderPassEvent>& events, const std::function<void()>& record)
     {
         struct ResetHook
