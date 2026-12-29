@@ -613,6 +613,33 @@ namespace nvrhi::vulkan
         [[maybe_unused]] const vk::Result res = m_Context.device.mapMemory(buffer->memory, offset, size, vk::MemoryMapFlags(), &ptr);
         assert(res == vk::Result::eSuccess);
 
+        // [UAA] - START - noncoherent read maps
+        // waitCommandList() tells us the GPU finished writing. On noncoherent memory the CPU
+        // can still read the old contents of the staging buffer until we invalidate those cache lines.
+        if (flags == CpuAccessMode::Read && ptr && buffer->allocationSize != 0 &&
+            (buffer->memoryPropertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent) == vk::MemoryPropertyFlags())
+        {
+            const uint64_t atomSize = m_Context.physicalDeviceProperties.limits.nonCoherentAtomSize;
+            const uint64_t mappedEnd = std::min(offset + size, buffer->allocationSize);
+            const uint64_t invalidateOffset = (offset / atomSize) * atomSize;
+            const uint64_t invalidateEnd = std::min(((mappedEnd + atomSize - 1) / atomSize) * atomSize, buffer->allocationSize);
+
+            if (invalidateEnd > invalidateOffset)
+            {
+                vk::MappedMemoryRange range = vk::MappedMemoryRange()
+                    .setMemory(buffer->memory)
+                    .setOffset(invalidateOffset)
+                    .setSize(invalidateEnd - invalidateOffset);
+
+                const vk::Result invalidateRes = m_Context.device.invalidateMappedMemoryRanges(1, &range);
+                if (invalidateRes != vk::Result::eSuccess)
+                {
+                    m_Context.error("mapBuffer: vkInvalidateMappedMemoryRanges failed");
+                }
+            }
+        }
+        // [UAA] - END
+
         return ptr;
     }
 

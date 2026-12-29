@@ -119,6 +119,11 @@ namespace nvrhi::vulkan
             return vk::Result::eErrorOutOfDeviceMemory;
         }
 
+        // [UAA] - START - record the facts mapBuffer needs to maintain a mapped range
+        res->memoryPropertyFlags = memProperties.memoryTypes[memTypeIndex].propertyFlags;
+        res->allocationSize = memRequirements.size;
+        // [UAA] - END
+
         // allocate memory
         auto allocFlags = vk::MemoryAllocateFlagsInfo();
         if (enableDeviceAddress)

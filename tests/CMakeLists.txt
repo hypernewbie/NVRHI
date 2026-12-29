@@ -28,6 +28,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_executable(nvrhi_metal_framebuffer metal-framebuffer.cpp)
     target_link_libraries(nvrhi_metal_framebuffer PRIVATE nvrhi)
     add_test(NAME metal_framebuffer COMMAND nvrhi_metal_framebuffer)
+
+    add_executable(nvrhi_metal_staging_copy metal-staging-copy.cpp)
+    target_link_libraries(nvrhi_metal_staging_copy PRIVATE nvrhi)
+    add_test(NAME metal_staging_copy COMMAND nvrhi_metal_staging_copy)
+endif()
+
+if(NVRHI_WITH_VULKAN)
+    add_executable(nvrhi_vulkan_readback vulkan-readback.cpp)
+    target_link_libraries(nvrhi_vulkan_readback PRIVATE
+        ${nvrhi_vulkan_target} ${nvrhi_vulkan_headers_target} ${CMAKE_DL_LIBS})
+    target_link_libraries(nvrhi_vulkan_readback PRIVATE nvrhi)
+    target_compile_definitions(nvrhi_vulkan_readback PRIVATE TEST_SHARED=$<BOOL:${NVRHI_BUILD_SHARED}>)
+    add_test(NAME vulkan_readback COMMAND nvrhi_vulkan_readback)
 endif()
 # [UAA] - END
 

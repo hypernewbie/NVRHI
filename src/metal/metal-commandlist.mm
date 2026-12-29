@@ -538,17 +538,26 @@ namespace nvrhi::metal
 
         verifyPermanentState(srcTexture, ResourceStates::CopySource);
 
-        const uint32_t mip = srcSlice.mipLevel;
-        if (mip >= staging->mipOffsets.size())
+        // [UAA] - START - staging copy honours the requested source and destination slices
+        const TextureSlice resolvedSrcSlice = srcSlice.resolve(srcTexture->desc);
+        const TextureSlice resolvedDstSlice = destSlice.resolve(staging->desc);
+
+        const uint32_t dstMip = resolvedDstSlice.mipLevel;
+        if (dstMip >= staging->mipOffsets.size())
             return;
 
-        const uint32_t width = getMipSize(srcTexture->desc.width, mip);
-        const uint32_t height = getMipSize(srcTexture->desc.height, mip);
-        const uint64_t rowPitch = staging->mipRowPitches[mip];
+        const uint32_t width = resolvedSrcSlice.width;
+        const uint32_t height = resolvedSrcSlice.height;
+        const uint64_t rowPitch = staging->mipRowPitches[dstMip];
+        const uint32_t bytesPerPixel = getFormatInfo(staging->desc.format).bytesPerBlock;
+        const uint64_t dstOffset = staging->mipOffsets[dstMip]
+            + uint64_t(resolvedDstSlice.y) * rowPitch
+            + uint64_t(resolvedDstSlice.x) * bytesPerPixel;
 
-        [getBlitEncoder() copyFromTexture:srcTexture->texture sourceSlice:srcSlice.arraySlice sourceLevel:mip
-            sourceOrigin:MTLOriginMake(srcSlice.x, srcSlice.y, srcSlice.z) sourceSize:MTLSizeMake(width, height, 1)
-            toBuffer:staging->buffer destinationOffset:staging->mipOffsets[mip] destinationBytesPerRow:rowPitch destinationBytesPerImage:rowPitch * height];
+        [getBlitEncoder() copyFromTexture:srcTexture->texture sourceSlice:resolvedSrcSlice.arraySlice sourceLevel:resolvedSrcSlice.mipLevel
+            sourceOrigin:MTLOriginMake(resolvedSrcSlice.x, resolvedSrcSlice.y, resolvedSrcSlice.z) sourceSize:MTLSizeMake(width, height, 1)
+            toBuffer:staging->buffer destinationOffset:dstOffset destinationBytesPerRow:rowPitch destinationBytesPerImage:rowPitch * height];
+        // [UAA] - END
     }
 
     void CommandList::copyTexture(ITexture* dest, const TextureSlice& destSlice, IStagingTexture* src, const TextureSlice& srcSlice)

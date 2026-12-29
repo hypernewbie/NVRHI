@@ -310,6 +310,10 @@ namespace nvrhi::vulkan
     public:
         bool managed = true;
         vk::DeviceMemory memory;
+        // [UAA] - START - recorded allocation facts for mapped range maintenance
+        vk::MemoryPropertyFlags memoryPropertyFlags{};
+        uint64_t allocationSize = 0;
+        // [UAA] - END
     };
 
     class VulkanAllocator
