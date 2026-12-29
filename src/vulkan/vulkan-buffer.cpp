@@ -609,38 +609,45 @@ namespace nvrhi::vulkan
         // TODO: there should be a barrier... But there can't be a command list here
         // buffer->barrier(cmd, vk::PipelineStageFlagBits::eHost, accessFlags);
 
-        void* ptr = nullptr;
-        [[maybe_unused]] const vk::Result res = m_Context.device.mapMemory(buffer->memory, offset, size, vk::MemoryMapFlags(), &ptr);
-        assert(res == vk::Result::eSuccess);
-
         // [UAA] - START - noncoherent read maps
-        // waitCommandList() tells us the GPU finished writing. On noncoherent memory the CPU
-        // can still read the old contents of the staging buffer until we invalidate those cache lines.
-        if (flags == CpuAccessMode::Read && ptr && buffer->allocationSize != 0 &&
-            (buffer->memoryPropertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent) == vk::MemoryPropertyFlags())
+        // Vulkan requires the entire invalidated range to be mapped, including the final partial atom.
+        const bool invalidate = flags == CpuAccessMode::Read && buffer->allocationSize != 0 &&
+            !(buffer->memoryPropertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent);
+        uint64_t mapOffset = offset;
+        uint64_t mapSize = size;
+        if (invalidate)
         {
             const uint64_t atomSize = m_Context.physicalDeviceProperties.limits.nonCoherentAtomSize;
-            const uint64_t mappedEnd = std::min(offset + size, buffer->allocationSize);
-            const uint64_t invalidateOffset = (offset / atomSize) * atomSize;
-            const uint64_t invalidateEnd = std::min(((mappedEnd + atomSize - 1) / atomSize) * atomSize, buffer->allocationSize);
+            mapOffset = offset & ~(atomSize - 1);
+            const uint64_t end = (offset + size + atomSize - 1) & ~(atomSize - 1);
+            mapSize = std::min(end, buffer->allocationSize) - mapOffset;
+        }
 
-            if (invalidateEnd > invalidateOffset)
+        void* ptr = nullptr;
+        const vk::Result res = m_Context.device.mapMemory(buffer->memory, mapOffset, mapSize, vk::MemoryMapFlags(), &ptr);
+        if (res != vk::Result::eSuccess)
+        {
+            m_Context.error("mapBuffer: vkMapMemory failed");
+            return nullptr;
+        }
+
+        if (invalidate)
+        {
+            const auto range = vk::MappedMemoryRange()
+                .setMemory(buffer->memory)
+                .setOffset(mapOffset)
+                .setSize(mapSize);
+            if (m_Context.device.invalidateMappedMemoryRanges(1, &range) != vk::Result::eSuccess)
             {
-                vk::MappedMemoryRange range = vk::MappedMemoryRange()
-                    .setMemory(buffer->memory)
-                    .setOffset(invalidateOffset)
-                    .setSize(invalidateEnd - invalidateOffset);
-
-                const vk::Result invalidateRes = m_Context.device.invalidateMappedMemoryRanges(1, &range);
-                if (invalidateRes != vk::Result::eSuccess)
-                {
-                    m_Context.error("mapBuffer: vkInvalidateMappedMemoryRanges failed");
-                }
+                m_Context.device.unmapMemory(buffer->memory);
+                m_Context.error("mapBuffer: vkInvalidateMappedMemoryRanges failed");
+                return nullptr;
             }
         }
-        // [UAA] - END
 
-        return ptr;
+        // A staging subresource can start inside the first mapped atom.
+        return static_cast<uint8_t*>(ptr) + (offset - mapOffset);
+        // [UAA] - END
     }
 
     void *Device::mapBuffer(IBuffer* _buffer, CpuAccessMode flags)

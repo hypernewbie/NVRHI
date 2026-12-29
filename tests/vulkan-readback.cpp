@@ -86,10 +86,16 @@ int main()
         queueInfo.queueFamilyIndex = family;
         queueInfo.queueCount = 1;
         queueInfo.pQueuePriorities = &priority;
+        const char* syncExtension = VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME;
+        VkPhysicalDeviceSynchronization2Features sync{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
+        sync.synchronization2 = VK_TRUE;
         VkPhysicalDeviceVulkan12Features features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        features.pNext = &sync;
         features.timelineSemaphore = VK_TRUE;
         VkDeviceCreateInfo deviceInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         deviceInfo.pNext = &features;
+        deviceInfo.enabledExtensionCount = 1;
+        deviceInfo.ppEnabledExtensionNames = &syncExtension;
         deviceInfo.queueCreateInfoCount = 1;
         deviceInfo.pQueueCreateInfos = &queueInfo;
         if (vkCreateDevice(gpu, &deviceInfo, nullptr, &native) != VK_SUCCESS) { vkDestroyInstance(instance, nullptr); return fail("vkCreateDevice"); }
@@ -132,6 +138,35 @@ int main()
             if (usable && !(flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) nonCoherentAvailable = true;
         }
 
+#if !TEST_SHARED
+        // Exercise the range on coherent devices too. Only the allocator sees the masked flags.
+        auto& vk = VULKAN_HPP_DEFAULT_DISPATCHER;
+        static auto getProperties = vk.vkGetPhysicalDeviceMemoryProperties;
+        static auto map = vk.vkMapMemory;
+        static auto invalidate = vk.vkInvalidateMappedMemoryRanges;
+        static void* mappedBase = nullptr;
+        static VkDeviceSize mappedOffset = 0, mappedSize = 0, invalidatedSize = 0;
+        vk.vkGetPhysicalDeviceMemoryProperties = [](VkPhysicalDevice physicalDevice, VkPhysicalDeviceMemoryProperties* props)
+        {
+            getProperties(physicalDevice, props);
+            for (uint32_t i = 0; i < props->memoryTypeCount; ++i)
+                props->memoryTypes[i].propertyFlags &= ~VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        };
+        vk.vkMapMemory = [](VkDevice dev, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size, VkMemoryMapFlags flags, void** data)
+        {
+            const VkResult res = map(dev, memory, offset, size, flags, data);
+            mappedBase = res == VK_SUCCESS ? *data : nullptr;
+            mappedOffset = offset;
+            mappedSize = size;
+            return res;
+        };
+        vk.vkInvalidateMappedMemoryRanges = [](VkDevice dev, uint32_t count, const VkMappedMemoryRange* ranges)
+        {
+            if (count == 1 && ranges[0].offset == mappedOffset) invalidatedSize = ranges[0].size;
+            return invalidate(dev, count, ranges);
+        };
+        if (!nonCoherentAvailable) std::printf("Testing noncoherent ranges on coherent memory\n");
+#else
         if (!nonCoherentAvailable)
         {
             // Coherent-only hardware does not qualify the noncoherent read case.
@@ -139,18 +174,21 @@ int main()
             result = 0;
         }
         else
+#endif
         {
-            // An unaligned final atom: the mapping stops part way through the last one.
+            // The requested bytes stop part way through the last atom.
             const uint64_t size = atomSize > 1 ? atomSize * 2 + 1 : 3;
             const auto deviceBuffer = device->createBuffer(nvrhi::BufferDesc().setByteSize(size));
             const auto readBuffer = device->createBuffer(nvrhi::BufferDesc().setByteSize(size).setCpuAccess(nvrhi::CpuAccessMode::Read));
             if (!deviceBuffer || !readBuffer) { vkDestroyDevice(native, nullptr); vkDestroyInstance(instance, nullptr); return fail("createBuffer"); }
 
-            std::vector<uint8_t> expected(size);
+            std::vector<uint8_t> expected((size + 3) & ~3ull);
             for (uint64_t i = 0; i < size; ++i) expected[i] = uint8_t((i * 37 + 11) & 0xFF);
 
             auto commands = device->createCommandList(nvrhi::CommandListParameters().setQueueType(nvrhi::CommandQueue::Graphics));
             commands->open();
+            commands->beginTrackingBufferState(deviceBuffer, nvrhi::ResourceStates::Common);
+            commands->beginTrackingBufferState(readBuffer, nvrhi::ResourceStates::Common);
             commands->writeBuffer(deviceBuffer, expected.data(), size, 0);
             commands->copyBuffer(readBuffer, 0, deviceBuffer, 0, size);
             commands->close();
@@ -172,6 +210,26 @@ int main()
             }
             device->unmapBuffer(readBuffer);
 
+#if !TEST_SHARED
+            if (invalidatedSize < size || invalidatedSize > mappedSize)
+                result = fail("invalidation must cover the read and stay inside the mapping");
+
+            // Mip 1 starts 36 bytes into the allocation, not at the start of its atom.
+            const auto staging = device->createStagingTexture(nvrhi::TextureDesc().setWidth(3).setHeight(3)
+                .setMipLevels(2).setFormat(nvrhi::Format::RGBA8_UNORM), nvrhi::CpuAccessMode::Read);
+            invalidatedSize = 0;
+            size_t pitch = 0;
+            const auto* mip = staging ? device->mapStagingTexture(staging, nvrhi::TextureSlice().setMipLevel(1), nvrhi::CpuAccessMode::Read, &pitch) : nullptr;
+            if (!mip || pitch != 4 || mappedOffset > 36 || mappedOffset + invalidatedSize < 40 ||
+                invalidatedSize > mappedSize || mip != static_cast<uint8_t*>(mappedBase) + (36 - mappedOffset))
+                result = fail("staging mip offset or invalidation range");
+            if (mip) device->unmapStagingTexture(staging);
+
+            vk.vkGetPhysicalDeviceMemoryProperties = getProperties;
+            vk.vkMapMemory = map;
+            vk.vkInvalidateMappedMemoryRanges = invalidate;
+#endif
+            if (messages.errors) result = fail("NVRHI errors");
             if (result == 0) std::printf("PASS: noncoherent read map covers the unaligned final atom\n");
         }
     }
