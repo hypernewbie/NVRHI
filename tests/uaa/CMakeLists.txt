@@ -78,8 +78,6 @@ add_executable(nvrhi_uaa_tests
     uaa_utils.cpp
     uaa_validation.cpp)
 
-target_link_libraries(nvrhi_uaa_tests PRIVATE nvrhi)
-
 set(_uaa_has_vulkan 0)
 if(NVRHI_WITH_VULKAN)
     set(_uaa_has_vulkan 1)
@@ -89,6 +87,9 @@ if(NVRHI_WITH_VULKAN)
         ${nvrhi_vulkan_headers_target}
         ${CMAKE_DL_LIBS})
 endif()
+
+# [UAA] Static Vulkan objects reference the common state tracker.
+target_link_libraries(nvrhi_uaa_tests PRIVATE nvrhi)
 
 set(_uaa_has_metal 0)
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
